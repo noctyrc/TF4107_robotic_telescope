@@ -11,7 +11,7 @@ def_az_off  = rad2deg(p.target.init_offset_rad(1));
 def_alt_off = rad2deg(p.target.init_offset_rad(2));
 
 % Nilai awal PID [Az; Alt] dari params()
-def_pid_az = struct('Kp', p.ctrl.Kp(1), 'Ki', p.ctrl.Ki(1), 'Kd', p.ctrl.Kd(1), 'tau_d', 0.05);
+def_pid_az  = struct('Kp', p.ctrl.Kp(1), 'Ki', p.ctrl.Ki(1), 'Kd', p.ctrl.Kd(1), 'tau_d', 0.05);
 def_pid_alt = struct('Kp', p.ctrl.Kp(2), 'Ki', p.ctrl.Ki(2), 'Kd', p.ctrl.Kd(2), 'tau_d', 0.05);
 
 fig = figure('Name', 'Altazimuth Telescope PID Simulation', 'Position', [80, 80, 1260, 720]);
@@ -75,7 +75,9 @@ make_pid_row = @(lbl, y_pos, va, vb) deal( ...
 [~, edit_td_az, edit_td_alt] = make_pid_row('tau_d:', 0.560, def_pid_az.tau_d, def_pid_alt.tau_d);
 
 btn_run = uicontrol(panel, 'Style', 'pushbutton', 'Units', 'normalized', ...
-    'Position', [0.05, 0.485, 0.90, 0.058], 'String', 'Run Simulasi', 'FontWeight', 'bold');
+    'Position', [0.05, 0.485, 0.58, 0.058], 'String', 'Run Simulasi', 'FontWeight', 'bold');
+btn_rst = uicontrol(panel, 'Style', 'pushbutton', 'Units', 'normalized', ...
+    'Position', [0.65, 0.485, 0.30, 0.058], 'String', 'Reset');
 
 info_box = uicontrol(panel, 'Style', 'text', 'Units', 'normalized', ...
     'Position', [0.05, 0.02, 0.90, 0.44], ...
@@ -96,11 +98,26 @@ sim_data = struct( ...
 all_edits = [edit_ra, edit_dec, edit_kp_az, edit_ki_az, edit_kd_az, edit_td_az, ...
              edit_kp_alt, edit_ki_alt, edit_kd_alt, edit_td_alt];
 btn_run.Callback = @(~, ~) update_simulation(sim_data);
+btn_rst.Callback = @(~, ~) reset_defaults(sim_data);
 for h = all_edits
     h.Callback = @(~, ~) update_simulation(sim_data);
 end
 
 update_simulation(sim_data);
+
+function reset_defaults(d)
+    d.edit_ra.String     = num2str(d.def_ra_deg);
+    d.edit_dec.String    = num2str(d.def_dec_deg);
+    d.edit_kp_az.String  = num2str(d.def_pid_az.Kp);
+    d.edit_ki_az.String  = num2str(d.def_pid_az.Ki);
+    d.edit_kd_az.String  = num2str(d.def_pid_az.Kd);
+    d.edit_td_az.String  = num2str(d.def_pid_az.tau_d);
+    d.edit_kp_alt.String = num2str(d.def_pid_alt.Kp);
+    d.edit_ki_alt.String = num2str(d.def_pid_alt.Ki);
+    d.edit_kd_alt.String = num2str(d.def_pid_alt.Kd);
+    d.edit_td_alt.String = num2str(d.def_pid_alt.tau_d);
+    update_simulation(d);
+end
 
 function update_simulation(d)
     rng(42);
@@ -112,23 +129,21 @@ function update_simulation(d)
     ra  = deg2rad(parse_edit_or_default(d.edit_ra,  d.def_ra_deg));
     dec = deg2rad(parse_edit_or_default(d.edit_dec, d.def_dec_deg));
 
-    Kp = [parse_edit_or_default(d.edit_kp_az, d.def_pid_az.Kp);
-          parse_edit_or_default(d.edit_kp_alt, d.def_pid_alt.Kp)];
-    Ki = [parse_edit_or_default(d.edit_ki_az, d.def_pid_az.Ki);
-          parse_edit_or_default(d.edit_ki_alt, d.def_pid_alt.Ki)];
-    Kd = [parse_edit_or_default(d.edit_kd_az, d.def_pid_az.Kd);
-          parse_edit_or_default(d.edit_kd_alt, d.def_pid_alt.Kd)];
-    td = [max(parse_edit_or_default(d.edit_td_az, d.def_pid_az.tau_d), 1e-4);
-          max(parse_edit_or_default(d.edit_td_alt, d.def_pid_alt.tau_d), 1e-4)];
+    pid_cfg = struct( ...
+        'Kp',    [parse_edit_or_default(d.edit_kp_az, d.def_pid_az.Kp); ...
+                  parse_edit_or_default(d.edit_kp_alt, d.def_pid_alt.Kp)], ...
+        'Ki',    [parse_edit_or_default(d.edit_ki_az, d.def_pid_az.Ki); ...
+                  parse_edit_or_default(d.edit_ki_alt, d.def_pid_alt.Ki)], ...
+        'Kd',    [parse_edit_or_default(d.edit_kd_az, d.def_pid_az.Kd); ...
+                  parse_edit_or_default(d.edit_kd_alt, d.def_pid_alt.Kd)], ...
+        'tau_d', [max(parse_edit_or_default(d.edit_td_az, d.def_pid_az.tau_d), 1e-4); ...
+                  max(parse_edit_or_default(d.edit_td_alt, d.def_pid_alt.tau_d), 1e-4)] ...
+    );
+    pid_state = [];
 
-    [az0, alt0, ~, ~] = radec_to_azalt(ra, dec, p.target.lst0_rad, p.site.phi, p.site.omega_sid);
+    [az0, alt0] = radec_to_azalt(ra, dec, p.target.lst0_rad, p.site.phi, p.site.omega_sid);
     q  = [az0; alt0] + deg2rad([d.def_az_off; d.def_alt_off]);
     dq = [0; 0];
-
-    int_err  = [0; 0];
-    prev_err = [0; 0];
-    d_err_f  = [0; 0];
-    alpha_d  = dt ./ (td + dt);
 
     q_hist     = zeros(2, N);
     q_ref_hist = zeros(2, N);
@@ -139,31 +154,15 @@ function update_simulation(d)
         tk  = t(k);
         LST = p.target.lst0_rad + p.site.omega_sid * tk;
 
-        [az_ref, alt_ref, ~, ~] = radec_to_azalt(ra, dec, LST, p.site.phi, p.site.omega_sid);
+        [az_ref, alt_ref] = radec_to_azalt(ra, dec, LST, p.site.phi, p.site.omega_sid);
         q_ref = [az_ref; alt_ref];
 
         err = q_ref - q;
         err(1) = atan2(sin(err(1)), cos(err(1)));
 
-        if k > 1
-            d_err_raw = (err - prev_err) / dt;
-        else
-            d_err_raw = [0; 0];
-        end
-        d_err_f = (1 - alpha_d) .* d_err_f + alpha_d .* d_err_raw;
-
-        tau_cmd = Kp .* err + Ki .* int_err + Kd .* d_err_f;
-        tau     = max(min(tau_cmd, p.act.tau_max), -p.act.tau_max);
-
-        for i = 1:2
-            saturated = abs(tau_cmd(i)) >= p.act.tau_max(i);
-            opp_sign  = (tau_cmd(i) > 0 && err(i) < 0) || (tau_cmd(i) < 0 && err(i) > 0);
-            if ~saturated || opp_sign
-                int_err(i) = int_err(i) + err(i) * dt;
-            end
-        end
-
+        [tau, pid_state] = pid_controller(err, dt, pid_cfg, pid_state, p.act.tau_max);
         [ddq, ~, ~] = telescope_plant(tau, dq, tk, p);
+
         dq = dq + ddq * dt;
         q  = q  + dq * dt;
 
@@ -171,15 +170,14 @@ function update_simulation(d)
         q_ref_hist(:, k) = q_ref;
         err_arcsec(:, k) = rad2deg(err) * 3600;
         tau_hist(:, k)   = tau;
-        prev_err = err;
     end
 
     idx_eval = t >= p.sim.t_track_eval;
     rms_az   = rms(err_arcsec(1, idx_eval));
     rms_alt  = rms(err_arcsec(2, idx_eval));
 
-    az_ref_deg = rad2deg(unwrap(q_ref_hist(1, :)));
-    az_act_deg = rad2deg(unwrap(q_hist(1, :)));
+    az_ref_deg  = rad2deg(unwrap(q_ref_hist(1, :)));
+    az_act_deg  = rad2deg(unwrap(q_hist(1, :)));
     alt_ref_deg = rad2deg(q_ref_hist(2, :));
     alt_act_deg = rad2deg(q_hist(2, :));
 
@@ -219,11 +217,11 @@ function update_simulation(d)
         sprintf('RMS Err : (%.1f, %.1f) arcsec', rms_az, rms_alt)
         sprintf('Max|tau|: (%.1f, %.1f) N.m', max(abs(tau_hist(1,:))), max(abs(tau_hist(2,:))))
         ''
-        sprintf('--- PID Az ---')
-        sprintf('Kp=%.3g Ki=%.3g Kd=%.3g', Kp(1), Ki(1), Kd(1))
+        '--- PID Az ---'
+        sprintf('Kp=%.3g Ki=%.3g Kd=%.3g', pid_cfg.Kp(1), pid_cfg.Ki(1), pid_cfg.Kd(1))
         ''
-        sprintf('--- PID Alt ---')
-        sprintf('Kp=%.3g Ki=%.3g Kd=%.3g', Kp(2), Ki(2), Kd(2))
+        '--- PID Alt ---'
+        sprintf('Kp=%.3g Ki=%.3g Kd=%.3g', pid_cfg.Kp(2), pid_cfg.Ki(2), pid_cfg.Kd(2))
         ''
         sprintf('dt=%.3g t_end=%.1f s', dt, p.sim.t_end)
     };
