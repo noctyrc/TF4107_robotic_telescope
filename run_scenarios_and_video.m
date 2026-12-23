@@ -128,50 +128,69 @@ for s = 1:n_sc
         res(s).name, res(s).rms_az, res(s).rms_alt, res(s).max_tau);
 end
 
+%% Palet Dark Theme (Nordic Night / Deep Sea)
+theme.bg_fig   = [0.06, 0.08, 0.11];
+theme.bg_axes  = [0.10, 0.13, 0.18];
+theme.fg_text  = [0.88, 0.92, 0.96];
+theme.grid_col = [0.22, 0.27, 0.35];
+theme.palette  = [
+    0.29, 0.76, 1.00;  % Sky / Cyan
+    0.34, 0.90, 0.69;  % Mint
+    1.00, 0.68, 0.28;  % Amber
+    0.85, 0.48, 1.00;  % Violet
+    1.00, 0.42, 0.48;  % Coral
+];
+
 t_ref = res(1).t;
 t_eval_start = res(1).p.sim.t_track_eval;
-idx_eval = t_ref >= t_eval_start;
 
-figure('Name', 'Multi-Scenario Comparison', 'Color', 'w', 'Position', [80, 80, 1120, 760]);
-colors = lines(n_sc);
+fig = figure('Name', 'Multi-Scenario Comparison', 'Color', theme.bg_fig, 'Position', [80, 80, 1140, 760]);
+colors = theme.palette(mod(0:n_sc-1, size(theme.palette,1)) + 1, :);
 
-subplot(3, 1, 1); hold on; grid on;
+% 1. Trajektori posisi aktual
+ax1 = subplot(3, 1, 1); hold(ax1, 'on'); grid(ax1, 'on');
 for s = 1:n_sc
     az_deg  = rad2deg(unwrap(res(s).q_act(1, :)));
     alt_deg = rad2deg(res(s).q_act(2, :));
-    plot(res(s).t, az_deg,  '-',  'Color', colors(s,:), 'LineWidth', 1.5, ...
+    plot(ax1, res(s).t, az_deg,  '-',  'Color', colors(s,:), 'LineWidth', 1.6, ...
         'DisplayName', [res(s).name ' Az']);
-    plot(res(s).t, alt_deg, '--', 'Color', colors(s,:), 'LineWidth', 1.2, ...
+    plot(ax1, res(s).t, alt_deg, '--', 'Color', colors(s,:), 'LineWidth', 1.3, ...
         'DisplayName', [res(s).name ' Alt']);
 end
-ylabel('Sudut (deg)');
-title('Trajektori Posisi Aktual (Az & Alt)');
-legend('Location', 'eastoutside');
+ylabel(ax1, 'Sudut (deg)');
+title(ax1, 'Trajektori Posisi Aktual (Az & Alt)');
+lgd1 = legend(ax1, 'Location', 'eastoutside');
+style_dark_axes(ax1, lgd1, theme);
 
-subplot(3, 1, 2); hold on; grid on;
+% 2. Tracking error (arcsec)
+ax2 = subplot(3, 1, 2); hold(ax2, 'on'); grid(ax2, 'on');
 for s = 1:n_sc
     idx_s = res(s).t >= res(s).p.sim.t_track_eval;
-    plot(res(s).t(idx_s), res(s).err_arcsec(1, idx_s), '-',  'Color', colors(s,:), 'LineWidth', 1.2, ...
+    plot(ax2, res(s).t(idx_s), res(s).err_arcsec(1, idx_s), '-',  'Color', colors(s,:), 'LineWidth', 1.3, ...
         'DisplayName', [res(s).name ' Err Az']);
-    plot(res(s).t(idx_s), res(s).err_arcsec(2, idx_s), '--', 'Color', colors(s,:), 'LineWidth', 1.0, ...
+    plot(ax2, res(s).t(idx_s), res(s).err_arcsec(2, idx_s), '--', 'Color', colors(s,:), 'LineWidth', 1.1, ...
         'DisplayName', [res(s).name ' Err Alt']);
 end
-ylabel('Error (arcsec)');
-title(sprintf('Tracking Error (t >= %.0f s)', t_eval_start));
-legend('Location', 'eastoutside');
+ylabel(ax2, 'Error (arcsec)');
+title(ax2, sprintf('Tracking Error (t >= %.0f s)', t_eval_start));
+lgd2 = legend(ax2, 'Location', 'eastoutside');
+style_dark_axes(ax2, lgd2, theme);
 
-subplot(3, 1, 3); hold on; grid on;
+% 3. Sinyal kontrol torsi
+ax3 = subplot(3, 1, 3); hold(ax3, 'on'); grid(ax3, 'on');
 for s = 1:n_sc
-    plot(res(s).t, res(s).tau(1, :), '-',  'Color', colors(s,:), 'LineWidth', 1.2, ...
+    plot(ax3, res(s).t, res(s).tau(1, :), '-',  'Color', colors(s,:), 'LineWidth', 1.3, ...
         'DisplayName', [res(s).name ' tau Az']);
-    plot(res(s).t, res(s).tau(2, :), '--', 'Color', colors(s,:), 'LineWidth', 1.0, ...
+    plot(ax3, res(s).t, res(s).tau(2, :), '--', 'Color', colors(s,:), 'LineWidth', 1.1, ...
         'DisplayName', [res(s).name ' tau Alt']);
 end
-xlabel('Waktu (s)');
-ylabel('Torsi (N\cdotm)');
-title('Sinyal Kontrol Aktuator (Setelah Saturasi)');
-legend('Location', 'eastoutside');
+xlabel(ax3, 'Waktu (s)');
+ylabel(ax3, 'Torsi (N\cdotm)');
+title(ax3, 'Sinyal Kontrol Aktuator (Setelah Saturasi)');
+lgd3 = legend(ax3, 'Location', 'eastoutside');
+style_dark_axes(ax3, lgd3, theme);
 
+%% Ekspor Animasi Video Dark Mode (Skenario 1 & 2 berdampingan)
 export_video = true;
 if export_video
     out_mp4 = fullfile(pwd, 'altazimuth_tracking_comparison.mp4');
@@ -187,12 +206,15 @@ if export_video
     open(vw);
 
     n_anim = min(2, n_sc);
-    f_anim = figure('Name', 'Animasi Pergerakan Teleskop', 'Color', 'w', 'Position', [120, 120, 1000, 460]);
+    f_anim = figure('Name', 'Animasi Pergerakan Teleskop', 'Color', theme.bg_fig, 'Position', [120, 120, 1040, 480]);
+
+    [X, Y] = meshgrid(linspace(-1.1, 1.1, 2));
+    Z_ground = zeros(size(X));
 
     for k = 1:max(1, round(1 / (vw.FrameRate * res(1).p.sim.dt))):numel(res(1).t)
         clf(f_anim);
         for s = 1:n_anim
-            subplot(1, n_anim, s); hold on; grid on; axis equal; view(135, 25);
+            ax = subplot(1, n_anim, s); hold(ax, 'on'); grid(ax, 'on'); axis(ax, 'equal'); view(ax, 135, 25);
 
             k_s = min(k, numel(res(s).t));
             azA  = res(s).q_act(1, k_s);
@@ -204,16 +226,24 @@ if export_video
             vA = L * [cos(altA)*sin(azA), cos(altA)*cos(azA), sin(altA)];
             vR = L * [cos(altR)*sin(azR), cos(altR)*cos(azR), sin(altR)];
 
-            plot3([0 vA(1)], [0 vA(2)], [0 vA(3)], '-o', 'LineWidth', 3, 'MarkerSize', 6);
-            plot3([0 vR(1)], [0 vR(2)], [0 vR(3)], '--r', 'LineWidth', 1.8);
+            surf(ax, X, Y, Z_ground, ...
+                'FaceColor', [0.16, 0.22, 0.30], ...
+                'FaceAlpha', 0.35, ...
+                'EdgeColor', theme.grid_col, ...
+                'HandleVisibility', 'off');
 
-            [X, Y] = meshgrid(linspace(-1.1, 1.1, 2));
-            surf(X, Y, zeros(size(X)), 'FaceAlpha', 0.15, 'EdgeColor', 'none');
+            plot3(ax, [0 vA(1)], [0 vA(2)], [0 vA(3)], '-o', ...
+                'Color', colors(s,:), 'MarkerFaceColor', colors(s,:), ...
+                'LineWidth', 3.0, 'MarkerSize', 6.5, 'DisplayName', 'OTA Aktual');
+            plot3(ax, [0 vR(1)], [0 vR(2)], [0 vR(3)], '--', ...
+                'Color', [1.00, 0.36, 0.42], ...
+                'LineWidth', 1.9, 'DisplayName', 'Target Ref');
 
-            xlim([-1.1 1.1]); ylim([-1.1 1.1]); zlim([0 1.15]);
-            xlabel('E (m)'); ylabel('N (m)'); zlabel('Up');
-            title(sprintf('%s | t = %.1f s', strrep(res(s).name, '_', ' '), res(s).t(k_s)));
-            legend('OTA Aktual', 'Target Ref', 'Location', 'northeast');
+            xlim(ax, [-1.1 1.1]); ylim(ax, [-1.1 1.1]); zlim(ax, [0 1.15]);
+            xlabel(ax, 'E (m)'); ylabel(ax, 'N (m)'); zlabel(ax, 'Up');
+            title(ax, sprintf('%s | t = %.1f s', strrep(res(s).name, '_', ' '), res(s).t(k_s)));
+            lgd = legend(ax, 'Location', 'northeast');
+            style_dark_axes(ax, lgd, theme);
         end
         drawnow;
         writeVideo(vw, getframe(f_anim));
@@ -222,6 +252,25 @@ if export_video
     close(vw);
     if isvalid(f_anim), close(f_anim); end
     fprintf('Video tersimpan: %s\n', out_file);
+end
+
+function style_dark_axes(ax, lgd, theme)
+    set(ax, ...
+        'Color', theme.bg_axes, ...
+        'XColor', theme.fg_text, ...
+        'YColor', theme.fg_text, ...
+        'ZColor', theme.fg_text, ...
+        'GridColor', theme.grid_col, ...
+        'MinorGridColor', theme.grid_col, ...
+        'GridAlpha', 0.45, ...
+        'Box', 'on', ...
+        'LineWidth', 1.0);
+    if ~isempty(lgd) && isvalid(lgd)
+        set(lgd, ...
+            'Color', theme.bg_axes, ...
+            'TextColor', theme.fg_text, ...
+            'EdgeColor', theme.grid_col);
+    end
 end
 
 function out = iff(cond, a, b)
